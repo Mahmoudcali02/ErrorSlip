@@ -1,0 +1,8 @@
+<Project>
+  <!-- The AWS analyser needs a newer compiler than the .NET 8 SDK ships, so it is left out. -->
+  <Target Name="DropAwsAnalyzers" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'AWSSDK.CodeCommit.CodeAnalysis'" />
+    </ItemGroup>
+  </Target>
+</Project>

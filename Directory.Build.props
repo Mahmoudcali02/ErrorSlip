@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- A transitive package only declares newer frameworks; nothing here uses it directly. -->
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+  </PropertyGroup>
+</Project>
