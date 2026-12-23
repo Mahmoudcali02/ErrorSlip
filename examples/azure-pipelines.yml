@@ -1,0 +1,24 @@
+# Azure DevOps. Run it from a build validation policy on the main branch, and give the
+# build service "Contribute to pull requests" on the repository.
+trigger: none
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+    fetchDepth: 0
+    persistCredentials: true
+  - task: UseDotNet@2
+    inputs:
+      version: 8.0.x
+  - script: |
+      git clone --depth 1 https://github.com/Mahmoudcali02/erratum "$(Agent.TempDirectory)/erratum-src"
+      dotnet publish "$(Agent.TempDirectory)/erratum-src/src/Erratum" -c Release -o "$(Agent.TempDirectory)/erratum"
+    displayName: Build Erratum
+  - script: dotnet "$(Agent.TempDirectory)/erratum/erratum.dll" check --host azure --mode comment
+    displayName: Check the README
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
