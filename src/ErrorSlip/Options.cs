@@ -8,8 +8,8 @@ namespace ErrorSlip;
 internal sealed class Options
 {
     private static readonly string[] Values =
-        ["base", "head", "repo", "readme", "mode", "provider", "model", "host", "pr", "branch", "max-cost", "audit-log", "cases", "exclude"];
-    private static readonly string[] Flags = ["filter-only", "fail-on-findings", "help"];
+        ["base", "head", "repo", "docs", "wiki", "org", "project", "pr", "plan", "provider", "model", "max-cost", "audit-log", "cases", "exclude"];
+    private static readonly string[] Flags = ["comment", "filter-only", "ai", "fail-on-findings", "help"];
 
     private readonly Dictionary<string, string> _values = new();
     private readonly HashSet<string> _flags = new();
@@ -23,7 +23,7 @@ internal sealed class Options
         var o = new Options();
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help") return o;
         o.Command = args[0];
-        if (o.Command is not ("check" or "facts" or "eval"))
+        if (o.Command is not ("check" or "scan" or "apply" or "eval"))
             throw new ErrorSlipException($"unknown command '{o.Command}'. Run errorslip --help.");
         for (var i = 1; i < args.Length; i++)
         {
@@ -50,7 +50,7 @@ internal sealed class Options
     }
 }
 
-/// <summary>.errorslip.json, read from the base commit so a pull request cannot loosen its own rules.</summary>
+/// <summary>.errorslip.json, read from an already merged commit so a pull request cannot loosen its own rules.</summary>
 internal sealed class RepoConfig
 {
     public List<string> Exclude { get; set; } = new();
@@ -65,53 +65,17 @@ internal sealed class RepoConfig
     }
 }
 
-/// <summary>What the CI system says about this run.</summary>
-internal sealed record CiContext(string? Host, string? Base, string? Head, string? PullRequest, string? Branch)
+/// <summary>What Azure Pipelines says about this run.</summary>
+internal sealed record PipelineContext(string? Base, string? Head, string? PullRequest)
 {
-    public static CiContext Detect(Func<string, string?> env)
+    public static PipelineContext Detect(Func<string, string?> env)
     {
         string? Value(string name) => env(name) is { Length: > 0 } v ? v : null;
+        if (Value("TF_BUILD") is null) return new(null, null, null);
 
-        if (Value("GITHUB_ACTIONS") is not null)
-        {
-            string? baseSha = null, headSha = null, number = null;
-            if (Value("GITHUB_EVENT_PATH") is { } path && File.Exists(path))
-            {
-                using var doc = JsonDocument.Parse(File.ReadAllText(path));
-                var root = doc.RootElement;
-                if (root.TryGetProperty("pull_request", out var pr))
-                {
-                    baseSha = pr.GetProperty("base").GetProperty("sha").GetString();
-                    headSha = pr.GetProperty("head").GetProperty("sha").GetString();
-                    number = pr.GetProperty("number").GetRawText();
-                }
-                else if (root.TryGetProperty("before", out var before))
-                {
-                    baseSha = before.GetString();
-                    headSha = root.GetProperty("after").GetString();
-                }
-            }
-            return new("github", baseSha, headSha, number, Value("GITHUB_REF_NAME"));
-        }
-
-        if (Value("TF_BUILD") is not null)
-        {
-            var target = Value("SYSTEM_PULLREQUEST_TARGETBRANCH")?.Replace("refs/heads/", "");
-            return new("azure", target is null ? null : "origin/" + target,
-                Value("SYSTEM_PULLREQUEST_SOURCECOMMITID") ?? Value("BUILD_SOURCEVERSION"),
-                Value("SYSTEM_PULLREQUEST_PULLREQUESTID"),
-                Value("BUILD_SOURCEBRANCH")?.Replace("refs/heads/", ""));
-        }
-
-        if (Value("CODEBUILD_BUILD_ID") is not null)
-        {
-            var trigger = Value("CODEBUILD_WEBHOOK_TRIGGER");
-            return new(null, Value("CODEBUILD_WEBHOOK_BASE_REF")?.Replace("refs/heads/", "origin/"),
-                Value("CODEBUILD_RESOLVED_SOURCE_VERSION"),
-                Value("ERRORSLIP_PR_ID") ?? (trigger?.StartsWith("pr/", StringComparison.Ordinal) == true ? trigger[3..] : null),
-                Value("CODEBUILD_WEBHOOK_HEAD_REF")?.Replace("refs/heads/", ""));
-        }
-
-        return new(null, null, null, null, null);
+        var target = Value("SYSTEM_PULLREQUEST_TARGETBRANCH")?.Replace("refs/heads/", "");
+        var head = Value("SYSTEM_PULLREQUEST_SOURCECOMMITID") ?? Value("BUILD_SOURCEVERSION");
+        // After a merge, the change is everything since the commit's first parent.
+        return new(target is null ? head + "~1" : "origin/" + target, head, Value("SYSTEM_PULLREQUEST_PULLREQUESTID"));
     }
 }

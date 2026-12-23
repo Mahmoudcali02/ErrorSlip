@@ -1,48 +1,55 @@
-using System.Text.RegularExpressions;
-using Amazon.CodeCommit;
 using ErrorSlip.Ai;
 using ErrorSlip.Core;
-using ErrorSlip.Hosts;
+using ErrorSlip.DevOps;
 
 namespace ErrorSlip;
 
 /// <summary>The commands. Everything external is passed in, so tests can replace it.</summary>
-internal sealed partial class App
+internal sealed class App
 {
     public required TextWriter Out { get; init; }
     public required TextWriter Err { get; init; }
     public required Func<string, string?> Env { get; init; }
     public required string Cwd { get; init; }
-    public Func<Provider, string, Task<IAiClient>>? AiFactory { get; init; }
-    public Func<string, IPullRequestHost>? HostFactory { get; init; }
-
-    [GeneratedRegex("<!-- errorslip base=([0-9a-f]{40}) -->")]
-    private static partial Regex BaseMarker();
+    public Func<IAiClient>? AiFactory { get; init; }
+    public Func<IPlatform>? PlatformFactory { get; init; }
 
     public const string Help = """
-        ErrorSlip - finds the parts of a README that a code change has made wrong or incomplete.
+        ErrorSlip - finds the documentation pages that a code change has made wrong or incomplete.
 
-          errorslip check --base <ref> --head <ref> [options]   analyse a change
-          errorslip facts [--readme <path>]                     show what the README claims
-          errorslip eval --cases <folder> [--filter-only]       measure accuracy on labelled cases
+          errorslip check --base <ref> [options]    check a code change against the docs
+          errorslip scan [options]                  find docs that are already out of date
+          errorslip apply --plan <file>             make approved corrections in the wiki
+          errorslip eval --cases <folder>           measure accuracy on labelled cases
 
-        Options for check:
-          --mode dry-run|comment|fix-pr   default dry-run, which changes nothing
-          --repo <folder>                 default the current folder
-          --readme <path>                 default README.md
-          --provider anthropic|bedrock|foundry   default anthropic (or ERRORSLIP_PROVIDER)
-          --model <id>                    default claude-opus-5-6 (or ERRORSLIP_MODEL)
-          --host github|azure|codecommit  detected in CI where possible
-          --pr <id>                       pull request to comment on
-          --branch <name>                 target branch for fix-pr
-          --max-cost <usd>                refuse a run that could cost more (default 1.00)
-          --exclude <glob,glob>           more files that must never be sent
-          --audit-log <file>              default ~/.errorslip/audit.jsonl (or ERRORSLIP_AUDIT_LOG)
-          --filter-only                   stop before the AI and show what would be sent
-          --fail-on-findings              exit 1 when something is wrong or missing
+        Where the documentation is (Markdown in the repository is always included):
+          --wiki <name>        an Azure DevOps wiki: auto, a name, or project/name
+          --docs <folder>      a folder of Markdown, such as a wiki you have cloned
+          --org <url>          default SYSTEM_COLLECTIONURI, set by Azure Pipelines
+          --project <name>     default SYSTEM_TEAMPROJECT, set by Azure Pipelines
 
+        check:
+          --base, --head <ref> found automatically in Azure Pipelines
+          --comment            report on the pull request instead of only printing
+          --pr <id>            found automatically in Azure Pipelines
+
+        scan:
+          --repo <a,b,c>       every repository the docs describe
+          --ai                 let Claude confirm the leads and suggest corrections
+
+        General:
+          --plan <file>        write wiki corrections here for someone to approve
+          --repo <folder>      default the current folder
+          --provider <name>    anthropic (default) or foundry
+          --model <id>         default claude-opus-5-6, or claude-opus-5-5 on Foundry
+          --max-cost <usd>     refuse to spend more than this (default 1.00)
+          --exclude <globs>    more files that must never be sent, separated by commas
+          --audit-log <file>   default ~/.errorslip/audit.jsonl
+          --filter-only        stop before the AI and show what would be sent
+          --fail-on-findings   exit 1 when something is wrong or missing
+
+        Only apply changes the wiki. If the AI fails, check warns and exits 0, so it never blocks a pull request.
         Exit codes: 0 done, 1 findings (with --fail-on-findings), 2 usage or setup error.
-        If the AI call fails, ErrorSlip warns and exits 0 so it never blocks a pull request.
         """;
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
@@ -51,150 +58,218 @@ internal sealed partial class App
         {
             var o = Options.Parse(args);
             if (o.Command == "help" || o.Has("help")) { Out.WriteLine(Help); return 0; }
-            var repo = Path.GetFullPath(o.Get("repo") ?? ".", Cwd);
             return o.Command switch
             {
-                "facts" => Facts(repo, o),
+                "scan" => await ScanAsync(o, ct),
+                "apply" => await ApplyAsync(o, ct),
                 "eval" => await Evaluation.RunAsync(this, o, ct),
-                _ => await CheckAsync(repo, o, ct),
+                _ => await CheckAsync(o, ct),
             };
-        }
-        catch (ErrorSlipException ex)
-        {
-            Err.WriteLine("errorslip: " + ex.Message);
-            return 2;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            Err.WriteLine($"errorslip: unexpected {ex.GetType().Name}: {ex.Message}");
+            Say(Err, "errorslip: " + (ex is ErrorSlipException ? ex.Message : $"unexpected {ex.GetType().Name}: {ex.Message}"));
             return 2;
         }
     }
 
-    private int Facts(string repo, Options o)
-    {
-        var path = Path.Combine(repo, o.Get("readme") ?? "README.md");
-        if (!File.Exists(path)) throw new ErrorSlipException($"{path} was not found.");
-        foreach (var f in ReadmeFacts.Extract(File.ReadAllText(path))) Out.WriteLine($"{f.Kind,-8} {f.Value}");
-        return 0;
-    }
+    /// <summary>Prints text that may come from code, docs or the model, without letting it issue pipeline commands.</summary>
+    private static void Say(TextWriter to, string text) => to.WriteLine(text.Replace("##vso[", "## vso[").Replace("##[", "## ["));
+
+    private string? Value(string name) => Env(name) is { Length: > 0 } v ? v : null;
 
     public Provider ProviderFrom(Options o) =>
         Enum.TryParse<Provider>(o.Get("provider") ?? Value("ERRORSLIP_PROVIDER") ?? "anthropic", true, out var p) && Enum.IsDefined(p)
             ? p
-            : throw new ErrorSlipException("--provider must be anthropic, bedrock or foundry.");
+            : throw new ErrorSlipException("--provider must be anthropic or foundry.");
 
-    public string ModelFrom(Options o) => o.Get("model") ?? Value("ERRORSLIP_MODEL") ?? ClaudeClient.DefaultModel;
+    public string ModelFrom(Options o, Provider provider) => o.Get("model") ?? Value("ERRORSLIP_MODEL") ?? ClaudeClient.DefaultModel(provider);
 
-    public async Task<IAiClient> AiAsync(Provider provider, string model) =>
-        AiFactory is not null ? await AiFactory(provider, model) : await ClaudeClient.CreateAsync(provider, model, Env);
+    public Task<IAiClient> AiAsync(Provider provider, string model) =>
+        Task.FromResult(AiFactory is not null ? AiFactory() : ClaudeClient.Create(provider, model, Env));
 
-    private string? Value(string name) => Env(name) is { Length: > 0 } v ? v : null;
-
-    private async Task<int> CheckAsync(string repo, Options o, CancellationToken ct)
+    private IPlatform Platform(Options o)
     {
-        var ci = CiContext.Detect(Env);
-        var mode = o.Get("mode") ?? "dry-run";
-        if (mode is not ("dry-run" or "comment" or "fix-pr")) throw new ErrorSlipException("--mode must be dry-run, comment or fix-pr.");
+        if (PlatformFactory is not null) return PlatformFactory();
+        string Need(string option, string variable) => o.Get(option) ?? Value(variable)
+            ?? throw new ErrorSlipException($"give --{option} (in Azure Pipelines it comes from {variable}).");
+        // Redirects mean a failed sign-in, and must not carry the token elsewhere.
+        var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
+        return new AzureDevOps(http, Need("org", "SYSTEM_COLLECTIONURI"), Need("project", "SYSTEM_TEAMPROJECT"),
+            Value("BUILD_REPOSITORY_NAME"), AzureDevOps.Auth(Env));
+    }
 
-        var head = o.Get("head") ?? ci.Head ?? "HEAD";
-        var baseRef = o.Get("base") ?? ci.Base ?? throw new ErrorSlipException("give --base, the commit or branch to compare against.");
-        if (baseRef.Trim('0').Length == 0) baseRef = head + "~1"; // the first push of a branch has no previous commit
-
-        var prId = o.Get("pr") ?? ci.PullRequest;
-        if (mode == "comment" && prId is null) throw new ErrorSlipException("comment mode needs a pull request. Give --pr.");
-
-        IPullRequestHost? host = null;
-        OpenFixPr? open = null;
-        var branch = o.Get("branch") ?? ci.Branch;
-        if (mode != "dry-run") host = CreateHost(o.Get("host") ?? ci.Host);
-        if (mode == "fix-pr")
+    private async Task<List<DocPage>> LoadDocsAsync(Options o, IEnumerable<(string Repo, string Commit)> repos, IReadOnlyList<string> exclude, CancellationToken ct)
+    {
+        if (o.Get("docs") is not null && o.Get("wiki") is not null) throw new ErrorSlipException("give --wiki or --docs, not both.");
+        var list = repos.ToList();
+        var pages = list.SelectMany(r =>
         {
-            if (branch is null) throw new ErrorSlipException("fix-pr mode needs the target branch. Give --branch.");
-            open = await host!.FindFixPrAsync(branch, ct);
-            // Cover every commit since the open fix was started, so earlier fixes are not lost.
-            var marker = BaseMarker().Match(open?.Body ?? "");
-            if (marker.Success && Git.TryRun(repo, out _, out _, "merge-base", "--is-ancestor", marker.Groups[1].Value, head))
-                baseRef = marker.Groups[1].Value;
+            var found = DocSource.FromRepo(r.Repo, r.Commit, exclude);
+            var name = Path.GetFileName(r.Repo.TrimEnd('/', '\\'));
+            return list.Count == 1 ? found : found.Select(p => p with { Id = $"repo:{name}/{p.Title}", Title = $"{name}/{p.Title}" });
+        }).ToList();
+        if (o.Get("docs") is { } folder) pages.AddRange(DocSource.FromFolder(Path.GetFullPath(folder, Cwd), exclude, _ => null, editable: false));
+        if (o.Get("wiki") is { } wiki)
+        {
+            using var temp = new TempFolder();
+            pages.AddRange(await Platform(o).LoadWikiAsync(wiki, temp.Path, exclude, ct));
         }
+        if (pages.Count == 0) throw new ErrorSlipException("no documentation found. Give --wiki or --docs.");
+        foreach (var p in pages.Where(p => p.Text.Length > DocIndex.MaxPageCharacters))
+            Say(Err, $"errorslip: warning: '{p.Title}' is too long to check.");
+        return pages;
+    }
 
-        var baseCommit = Git.Resolve(repo, baseRef);
+    private string AuditPath(Options o) => o.Get("audit-log") ?? Value("ERRORSLIP_AUDIT_LOG")
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".errorslip", "audit.jsonl");
+
+    private static List<string> Exclude(Options o, RepoConfig config) =>
+        config.Exclude.Concat(o.Get("exclude")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? []).ToList();
+
+    private static string Explain(Exception ex) => ex switch
+    {
+        ErrorSlipException => ex.Message,
+        Anthropic.Exceptions.AnthropicUnauthorizedException => "sign-in failed. Run 'ant auth login' or set ANTHROPIC_API_KEY.",
+        _ => $"the AI call failed ({ex.GetType().Name}).",
+    };
+
+    private async Task<int> CheckAsync(Options o, CancellationToken ct)
+    {
+        var repo = Path.GetFullPath(o.Get("repo") ?? ".", Cwd);
+        var pipeline = PipelineContext.Detect(Env);
+        var head = Git.Resolve(repo, o.Get("head") ?? pipeline.Head ?? "HEAD");
+        var baseCommit = Git.Resolve(repo, o.Get("base") ?? pipeline.Base
+            ?? throw new ErrorSlipException("give --base, the commit or branch to compare against."));
+        var prId = o.Get("pr") ?? pipeline.PullRequest;
+        if (o.Has("comment") && prId is null) throw new ErrorSlipException("--comment needs a pull request. Give --pr.");
+
         var config = RepoConfig.Load(repo, baseCommit);
-        var exclude = config.Exclude.Concat(o.Get("exclude")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? []).ToList();
-        var settings = new Settings(repo, baseCommit, Git.Resolve(repo, head), o.Get("readme") ?? "README.md", o.MaxCost(config), exclude);
+        var exclude = Exclude(o, config);
+        var pages = await LoadDocsAsync(o, [(repo, head)], exclude, ct);
+        var a = Analyzer.Prepare(repo, baseCommit, head, pages, exclude);
 
-        var analysis = Analyzer.Prepare(settings);
-        foreach (var d in analysis.Decisions)
-            Out.WriteLine($"{(d.Send ? "send" : "skip")}  {d.Change.Path}  ({d.Reason})");
+        foreach (var d in a.Decisions) Say(Out, $"{(d.Send ? "send" : "skip")}  {d.Change.Path}  ({d.Reason})");
+        Say(Out, $"\n{a.Pages.Count} of {pages.Count} documentation pages could be affected.");
+        foreach (var p in a.Pages) Say(Out, $"page  {p.Title}");
         if (o.Has("filter-only")) return 0;
 
         var provider = ProviderFrom(o);
-        var model = ModelFrom(o);
-        var audit = o.Get("audit-log") ?? Value("ERRORSLIP_AUDIT_LOG")
-                    ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".errorslip", "audit.jsonl");
-        try
+        var model = ModelFrom(o, provider);
+        var ai = new AiSession(() => AiAsync(provider, model), model, o.MaxCost(config));
+        string? error = null;
+        try { await Analyzer.RunAsync(a, ai, ct); }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { error = Explain(ex); }
+        Audit.Write(AuditPath(o), "check", head, provider.ToString(), ai, a.Findings.Count, a.Rejected.Count, error);
+        if (error is not null)
         {
-            await Analyzer.RunAsync(analysis, settings, () => AiAsync(provider, model), ClaudeClient.ModelId(provider, model), ct);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            // A failed check must not block anyone's pull request.
-            var why = ex switch
-            {
-                ErrorSlipException => ex.Message,
-                Anthropic.Exceptions.AnthropicUnauthorizedException => "sign-in failed. Run 'ant auth login' or set ANTHROPIC_API_KEY.",
-                _ => $"the AI call failed ({ex.GetType().Name}).",
-            };
-            Audit.Write(audit, settings, analysis, provider.ToString(), model, why, DateTime.UtcNow);
-            Err.WriteLine("errorslip: warning: " + why + " The README was not checked.");
+            Say(Err, "errorslip: warning: " + error + " The documentation was not checked.");
             return 0;
         }
-        Audit.Write(audit, settings, analysis, provider.ToString(), ClaudeClient.ModelId(provider, model), null, DateTime.UtcNow);
 
-        var report = Report.Markdown(analysis.Findings, analysis.Rejected, settings.ReadmePath);
-        Out.WriteLine();
-        Out.WriteLine(report);
-        foreach (var r in analysis.Rejected) Out.WriteLine($"discarded: {r.Why}");
-
-        if (mode == "comment")
+        var report = Report.Markdown(a.Findings, a.Rejected, a.Pages.ToDictionary(p => p.Id));
+        Say(Out, "\n" + report);
+        foreach (var r in a.Rejected) Say(Out, $"discarded: {r.Why}");
+        SavePlan(o, a.Findings, a.Pages, report);
+        if (o.Has("comment"))
         {
             // Stay quiet on clean pull requests, but do correct an earlier comment.
-            await host!.UpsertCommentAsync(prId!, report, analysis.Findings.Count > 0, ct);
-            Out.WriteLine($"Pull request {prId} is up to date.");
+            await Platform(o).UpsertCommentAsync(prId!, report, a.Findings.Count > 0, ct);
+            Out.WriteLine("The pull request comment is up to date.");
         }
-        else if (mode == "fix-pr")
-        {
-            var fixedReadme = Verifier.Apply(analysis.Readme, analysis.Findings);
-            if (fixedReadme == analysis.Readme)
-            {
-                Out.WriteLine("Nothing to fix automatically, so no pull request was opened or changed.");
-            }
-            else
-            {
-                var body = $"<!-- errorslip base={baseCommit} -->\nCaused by changes up to `{settings.Head[..10]}`. "
-                           + "Please review before merging.\n\n" + report.Replace(Report.Marker + "\n", "");
-                var id = await host!.UpsertFixPrAsync(new FixPr(branch!, settings.Head, settings.ReadmePath, fixedReadme,
-                    $"docs: update {settings.ReadmePath} to match the code", body), open, ct);
-                Out.WriteLine($"Fix pull request: {id}");
-            }
-        }
-        return o.Has("fail-on-findings") && analysis.Findings.Count > 0 ? 1 : 0;
+        return o.Has("fail-on-findings") && a.Findings.Count > 0 ? 1 : 0;
     }
 
-    private IPullRequestHost CreateHost(string? name)
+    private async Task<int> ScanAsync(Options o, CancellationToken ct)
     {
-        if (name is null) throw new ErrorSlipException("give --host github, azure or codecommit.");
-        if (HostFactory is not null) return HostFactory(name);
-        string Need(string variable) => Value(variable) ?? throw new ErrorSlipException($"{variable} is not set.");
-        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-        return name switch
+        var repos = (o.Get("repo") ?? ".").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(r => Path.GetFullPath(r.Trim(), Cwd)).ToList();
+        var commits = repos.Select(r => (Repo: r, Commit: Git.Resolve(r, "HEAD"))).ToList();
+        var configs = commits.Select(c => RepoConfig.Load(c.Repo, c.Commit)).ToList();
+        var exclude = configs.SelectMany(c => Exclude(o, c)).Distinct().ToList();
+        var pages = await LoadDocsAsync(o, commits, exclude, ct);
+        var scanner = new Scanner(repos, exclude);
+        var leads = scanner.FindLeads(pages);
+
+        Say(Out, $"Checked {pages.Count} pages against {scanner.FileCount} code files. {leads.Count} mention something the code does not have:\n");
+        foreach (var l in leads)
         {
-            "github" => new GitHubHost(http, Need("GITHUB_REPOSITORY"), Need("GITHUB_TOKEN"),
-                Value("GITHUB_API_URL") ?? "https://api.github.com"),
-            "azure" => new AzureDevOpsHost(http, Need("SYSTEM_COLLECTIONURI"), Need("SYSTEM_TEAMPROJECT"),
-                Need("BUILD_REPOSITORY_NAME"), AzureDevOpsHost.Auth(Env)),
-            "codecommit" => new CodeCommitHost(new AmazonCodeCommitClient(), Need("ERRORSLIP_CODECOMMIT_REPOSITORY")),
-            _ => throw new ErrorSlipException("--host must be github, azure or codecommit."),
-        };
+            Say(Out, l.Page.Title + (l.Page.Url is null ? "" : $"  {l.Page.Url}"));
+            foreach (var f in l.NotFound) Say(Out, $"  {f.Kind} {f.Value}");
+        }
+        if (!o.Has("ai") || o.Has("filter-only"))
+        {
+            if (leads.Count > 0) Out.WriteLine("\nThese are leads, not proof. Add --ai to have Claude check them.");
+            return o.Has("fail-on-findings") && leads.Count > 0 ? 1 : 0;
+        }
+
+        var provider = ProviderFrom(o);
+        var model = ModelFrom(o, provider);
+        var ai = new AiSession(() => AiAsync(provider, model), model, o.MaxCost(configs[0]));
+        var findings = new List<Finding>();
+        var rejected = new List<Rejected>();
+        string? error = null;
+        var done = 0;
+        foreach (var lead in leads.Where(l => l.Page.Text.Length <= DocIndex.MaxPageCharacters))
+        {
+            try
+            {
+                var (accepted, dropped) = await scanner.ConfirmAsync(lead, ai, ct);
+                findings.AddRange(accepted);
+                rejected.AddRange(dropped);
+                done++;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { error = Explain(ex); break; }
+        }
+        Audit.Write(AuditPath(o), "scan", commits[0].Commit, provider.ToString(), ai, findings.Count, rejected.Count, error);
+        if (error is not null) Say(Err, $"errorslip: warning: stopped after {done} of {leads.Count} pages. {error}");
+        var report = Report.Markdown(findings, rejected, pages.ToDictionary(p => p.Id), scan: true);
+        Say(Out, "\n" + report);
+        SavePlan(o, findings, pages, report);
+        return error is not null ? 2 : o.Has("fail-on-findings") && findings.Count > 0 ? 1 : 0;
+    }
+
+    private void SavePlan(Options o, IEnumerable<Finding> findings, IEnumerable<DocPage> pages, string report)
+    {
+        if (o.Get("plan") is not { } file) return;
+        file = Path.GetFullPath(file, Cwd);
+        // An old plan must never be approved by mistake.
+        File.Delete(file);
+        var plan = Plan.From(o.Get("wiki"), findings, pages);
+        if (plan is null) { Out.WriteLine("There are no wiki corrections to approve."); return; }
+        plan.Save(file);
+        Out.WriteLine($"{plan.Fixes.Count} wiki correction(s) are waiting for approval in {file}");
+        if (Value("TF_BUILD") is null) return;
+        File.WriteAllText(file + ".md", report);
+        Out.WriteLine($"##vso[task.uploadsummary]{file}.md");
+        Out.WriteLine("##vso[task.setvariable variable=hasFixes;isOutput=true]true");
+    }
+
+    private async Task<int> ApplyAsync(Options o, CancellationToken ct)
+    {
+        var plan = Plan.Load(Path.GetFullPath(o.Get("plan") ?? throw new ErrorSlipException("give --plan <file>."), Cwd));
+        var platform = Platform(o);
+        var failed = 0;
+        foreach (var group in plan.Fixes.GroupBy(f => f.Path))
+        {
+            try
+            {
+                var page = await platform.GetPageAsync(plan.Wiki, group.Key, ct);
+                var text = page.Text;
+                foreach (var fix in group)
+                {
+                    // The page may have changed since the plan was made.
+                    if (!Verifier.AppearsOnce(text, fix.OldText)) throw new ErrorSlipException("the text to correct is no longer there exactly once, so the page was left alone.");
+                    text = Verifier.Apply(text, [new Finding { Type = "wrong", DocText = fix.OldText, Replacement = fix.NewText }]);
+                }
+                await platform.SavePageAsync(plan.Wiki, group.Key, page with { Text = text }, "ErrorSlip: approved correction", ct);
+                Say(Out, $"updated  {group.Key}");
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                failed++;
+                Say(Err, $"errorslip: {group.Key}: {(ex is ErrorSlipException ? ex.Message : ex.GetType().Name)}");
+            }
+        }
+        return failed == 0 ? 0 : 2;
     }
 }
