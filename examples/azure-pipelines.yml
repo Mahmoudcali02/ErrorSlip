@@ -13,10 +13,10 @@ steps:
     inputs:
       version: 8.0.x
   - script: |
-      git clone --depth 1 https://github.com/Mahmoudcali02/erratum "$(Agent.TempDirectory)/erratum-src"
-      dotnet publish "$(Agent.TempDirectory)/erratum-src/src/Erratum" -c Release -o "$(Agent.TempDirectory)/erratum"
-    displayName: Build Erratum
-  - script: dotnet "$(Agent.TempDirectory)/erratum/erratum.dll" check --host azure --mode comment
+      git clone --depth 1 https://github.com/Mahmoudcali02/errorslip "$(Agent.TempDirectory)/errorslip-src"
+      dotnet publish "$(Agent.TempDirectory)/errorslip-src/src/ErrorSlip" -c Release -o "$(Agent.TempDirectory)/errorslip"
+    displayName: Build ErrorSlip
+  - script: dotnet "$(Agent.TempDirectory)/errorslip/errorslip.dll" check --host azure --mode comment
     displayName: Check the README
     condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
     env:

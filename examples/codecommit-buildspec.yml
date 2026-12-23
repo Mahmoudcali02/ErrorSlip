@@ -1,13 +1,13 @@
 # AWS CodeBuild with CodeCommit, using Claude on Amazon Bedrock.
 # Start the build from an EventBridge pull request rule that passes these variables:
-#   ERRATUM_BASE = destinationCommit, ERRATUM_HEAD = sourceCommit, ERRATUM_PR_ID = pullRequestId
+#   ERRORSLIP_BASE = destinationCommit, ERRORSLIP_HEAD = sourceCommit, ERRORSLIP_PR_ID = pullRequestId
 # The build role needs CodeCommit pull request access and bedrock:InvokeModel*. No API key is stored.
 version: 0.2
 
 env:
   variables:
-    ERRATUM_PROVIDER: bedrock
-    ERRATUM_CODECOMMIT_REPOSITORY: your-repository-name
+    ERRORSLIP_PROVIDER: bedrock
+    ERRORSLIP_CODECOMMIT_REPOSITORY: your-repository-name
 
 phases:
   install:
@@ -15,6 +15,6 @@ phases:
       dotnet: 8.0
   build:
     commands:
-      - git clone --depth 1 https://github.com/Mahmoudcali02/erratum /tmp/erratum-src
-      - dotnet publish /tmp/erratum-src/src/Erratum -c Release -o /tmp/erratum
-      - dotnet /tmp/erratum/erratum.dll check --host codecommit --mode comment --base "$ERRATUM_BASE" --head "$ERRATUM_HEAD" --pr "$ERRATUM_PR_ID"
+      - git clone --depth 1 https://github.com/Mahmoudcali02/errorslip /tmp/errorslip-src
+      - dotnet publish /tmp/errorslip-src/src/ErrorSlip -c Release -o /tmp/errorslip
+      - dotnet /tmp/errorslip/errorslip.dll check --host codecommit --mode comment --base "$ERRORSLIP_BASE" --head "$ERRORSLIP_HEAD" --pr "$ERRORSLIP_PR_ID"

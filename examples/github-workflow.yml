@@ -1,6 +1,6 @@
-# Copy to .github/workflows/erratum.yml in the repository you want checked.
+# Copy to .github/workflows/errorslip.yml in the repository you want checked.
 # fix-pr also needs: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
-name: Erratum
+name: ErrorSlip
 on:
   pull_request:
   push:
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Mahmoudcali02/erratum@main
+      - uses: Mahmoudcali02/errorslip@main
         with:
           mode: comment
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -25,7 +25,7 @@ jobs:
   fix:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    concurrency: erratum-fix
+    concurrency: errorslip-fix
     permissions:
       contents: write
       pull-requests: write
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Mahmoudcali02/erratum@main
+      - uses: Mahmoudcali02/errorslip@main
         with:
           mode: fix-pr
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}

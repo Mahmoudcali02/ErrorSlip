@@ -1,6 +1,6 @@
-# Erratum
+# ErrorSlip
 
-Erratum finds the parts of a README that a code change has made **wrong** or **incomplete**, and shows the line of the diff that proves it. It never writes to your main branch: it comments on the pull request, or opens a fix pull request for a person to review.
+ErrorSlip finds the parts of a README that a code change has made **wrong** or **incomplete**, and shows the line of the diff that proves it. It never writes to your main branch: it comments on the pull request, or opens a fix pull request for a person to review.
 
 ## Status
 
@@ -31,7 +31,7 @@ Needs the .NET 8 SDK and Git.
 
 ```
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-dotnet run --project src/Erratum -- check --repo <your repo> --base main --head my-branch
+dotnet run --project src/ErrorSlip -- check --repo <your repo> --base main --head my-branch
 ```
 
 The default mode is `dry-run`, which only prints. Add `--filter-only` to see what would be sent without calling the AI or spending anything. Run with `--help` for every option.
@@ -58,21 +58,21 @@ The default model is `claude-opus-5-6`. It needs 30-day data retention; under ze
 
 ## Privacy and cost
 
-- `.env` files, keys, certificates and Terraform state are never sent. Add more with `--exclude` or `.erratum.json`.
+- `.env` files, keys, certificates and Terraform state are never sent. Add more with `--exclude` or `.errorslip.json`.
 - Likely secrets are replaced with `[REDACTED]` before sending. This is pattern matching and will not catch everything.
-- `.erratum.json` is read from the base commit, so a pull request cannot loosen it: `{ "exclude": ["internal/**"], "maxCost": 0.5 }`
+- `.errorslip.json` is read from the base commit, so a pull request cannot loosen it: `{ "exclude": ["internal/**"], "maxCost": 0.5 }`
 - Each run logs which files were sent, the token counts and the estimated cost, but no file contents. In CI, save the log as an artifact or it is lost with the runner.
 - A run that could cost more than `--max-cost` (default $1) is refused. Estimates use Anthropic's rates; Bedrock bills at AWS rates.
-- If the AI call fails, Erratum warns and exits 0, so it never blocks a pull request.
+- If the AI call fails, ErrorSlip warns and exits 0, so it never blocks a pull request.
 
 ## Measuring it
 
 ```
-dotnet run --project src/Erratum -- eval --cases eval --filter-only   # free
-dotnet run --project src/Erratum -- eval --cases eval                 # calls the model
+dotnet run --project src/ErrorSlip -- eval --cases eval --filter-only   # free
+dotnet run --project src/ErrorSlip -- eval --cases eval                 # calls the model
 ```
 
-`eval/synthetic.json` holds 32 small cases written by hand. They check that the pieces behave; they do **not** show how accurate Erratum is on real projects. That needs labelled commits from real repositories, which is the next piece of work.
+`eval/synthetic.json` holds 32 small cases written by hand. They check that the pieces behave; they do **not** show how accurate ErrorSlip is on real projects. That needs labelled commits from real repositories, which is the next piece of work.
 
 ## Limits
 

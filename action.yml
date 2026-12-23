@@ -1,4 +1,4 @@
-name: Erratum
+name: ErrorSlip
 description: Finds the parts of a README that a code change has made wrong or incomplete
 inputs:
   mode:
@@ -25,15 +25,15 @@ runs:
       with:
         dotnet-version: 8.0.x
     - shell: bash
-      run: dotnet publish "$GITHUB_ACTION_PATH/src/Erratum" -c Release -o "$RUNNER_TEMP/erratum" --nologo -v quiet
+      run: dotnet publish "$GITHUB_ACTION_PATH/src/ErrorSlip" -c Release -o "$RUNNER_TEMP/errorslip" --nologo -v quiet
     - shell: bash
       # Inputs go through the environment so their text is never run as script.
       env:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
-        ERRATUM_PROVIDER: ${{ inputs.provider }}
-        ERRATUM_MODEL: ${{ inputs.model }}
+        ERRORSLIP_PROVIDER: ${{ inputs.provider }}
+        ERRORSLIP_MODEL: ${{ inputs.model }}
         INPUT_MODE: ${{ inputs.mode }}
         INPUT_README: ${{ inputs.readme }}
         INPUT_MAX_COST: ${{ inputs.max-cost }}
-      run: dotnet "$RUNNER_TEMP/erratum/erratum.dll" check --host github --mode "$INPUT_MODE" --readme "$INPUT_README" --max-cost "$INPUT_MAX_COST"
+      run: dotnet "$RUNNER_TEMP/errorslip/errorslip.dll" check --host github --mode "$INPUT_MODE" --readme "$INPUT_README" --max-cost "$INPUT_MAX_COST"
