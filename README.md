@@ -37,18 +37,6 @@ An *errata slip* is the note tucked into a printed book to list its mistakes.
 
 An edit is refused if someone changed the page after ErrorSlip read it.
 
-## Status
-
-Early. Nothing below has been used by a real company yet.
-
-| Part | State |
-|---|---|
-| Filter, page selection, verification, scan, plan and apply | Automated tests |
-| Azure DevOps comments and wiki edits | Tested against a stub. **Not yet run on a live organisation** |
-| Reading a live Azure wiki, the example pipeline, the Docker image | **Not yet run** |
-| Claude on the Anthropic API and Microsoft Foundry | Compiles against the official SDKs. **Not yet run live** |
-| Accuracy | **Not yet measured** |
-
 ## Try it without Azure
 
 Needs the .NET 8 SDK and Git. `--docs` takes any folder of Markdown, including a wiki you have cloned.
