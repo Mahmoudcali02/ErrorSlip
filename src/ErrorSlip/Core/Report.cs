@@ -10,11 +10,13 @@ internal static partial class Report
     [GeneratedRegex("`{3,}")]
     private static partial Regex Fence();
 
-    public static string Markdown(IReadOnlyList<Finding> findings, IReadOnlyList<Rejected> rejected, string readmePath)
+    public static string Markdown(IReadOnlyList<Finding> findings, IReadOnlyList<Rejected> rejected, IReadOnlyDictionary<string, DocPage> pages, bool scan = false)
     {
         var sb = new StringBuilder(Marker + "\n## ErrorSlip\n\n");
         if (findings.Count == 0)
-            sb.Append($"No problems found: this change does not appear to make `{readmePath}` wrong or incomplete.\n");
+            sb.Append(scan
+                ? "No page was shown to be out of date by the code that was checked.\n"
+                : "No problems found: this change does not appear to make any documentation page wrong or incomplete.\n");
 
         foreach (var group in new[] { ("wrong", "Out of date"), ("missing", "Possibly missing") })
         {
@@ -23,18 +25,20 @@ internal static partial class Report
             sb.Append($"### {group.Item2}\n\n");
             foreach (var f in items)
             {
-                sb.Append($"**{Safe(f.Reason)}**\n\n");
+                sb.Append($"**{Link(pages[f.Page])}**: {Safe(f.Reason)}\n\n");
                 if (f.IsWrong)
-                    sb.Append("README says:\n").Append(Block(f.ReadmeText)).Append("Suggested:\n").Append(Block(f.Replacement));
+                    sb.Append("The page says:\n").Append(Block(f.DocText)).Append("Suggested:\n").Append(Block(f.Replacement));
                 else
                     sb.Append("Suggested addition:\n").Append(Block(f.Replacement));
                 sb.Append($"Evidence in `{Safe(f.EvidenceFile)}`:\n").Append(Block(f.EvidenceLine));
             }
         }
         if (rejected.Count > 0)
-            sb.Append($"<sub>{rejected.Count} other suggestion(s) were discarded because their evidence or README quote could not be verified.</sub>\n");
+            sb.Append($"<sub>{rejected.Count} other suggestion(s) were discarded because their evidence or page quote could not be verified.</sub>\n");
         return sb.ToString();
     }
+
+    private static string Link(DocPage p) => p.Url is null ? Safe(p.Title) : $"[{Safe(p.Title)}]({p.Url})";
 
     /// <summary>A code fence longer than any inside the content, so the content cannot break out of it.</summary>
     private static string Block(string content)
