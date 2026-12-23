@@ -1,24 +1,70 @@
-# Azure DevOps. Run it from a build validation policy on the main branch, and give the
-# build service "Contribute to pull requests" on the repository.
-trigger: none
+# ErrorSlip in Azure Pipelines. Put this in each code repository you want checked.
+#
+# Set up once:
+#  1. Pipelines > Library: a secret variable ANTHROPIC_API_KEY (or use Foundry, see the README).
+#  2. Pipelines > Environments: create "documentation" and add an Approval. That person approves wiki edits.
+#  3. Repos > Branches > main > Build validation: add this pipeline, so it runs on pull requests.
+#  4. Give the build service "Contribute to pull requests" on the repository and "Contribute" on the wiki.
+trigger:
+  branches:
+    include: [main]
 
 pool:
   vmImage: ubuntu-latest
 
-steps:
-  - checkout: self
-    fetchDepth: 0
-    persistCredentials: true
-  - task: UseDotNet@2
-    inputs:
-      version: 8.0.x
-  - script: |
-      git clone --depth 1 https://github.com/Mahmoudcali02/errorslip "$(Agent.TempDirectory)/errorslip-src"
-      dotnet publish "$(Agent.TempDirectory)/errorslip-src/src/ErrorSlip" -c Release -o "$(Agent.TempDirectory)/errorslip"
-    displayName: Build ErrorSlip
-  - script: dotnet "$(Agent.TempDirectory)/errorslip/errorslip.dll" check --host azure --mode comment
-    displayName: Check the README
-    condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
-    env:
-      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-      ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+stages:
+  - stage: Check
+    jobs:
+      - job: check
+        steps:
+          - checkout: self
+            fetchDepth: 0
+          - task: UseDotNet@2
+            inputs:
+              version: 8.0.x
+          - script: |
+              git clone --depth 1 https://github.com/Mahmoudcali02/ErrorSlip "$(Agent.TempDirectory)/src"
+              dotnet publish "$(Agent.TempDirectory)/src/src/ErrorSlip" -c Release -o "$(Pipeline.Workspace)/errorslip"
+            displayName: Build ErrorSlip
+
+          # On a pull request: comment with the pages it would make wrong.
+          - script: dotnet "$(Pipeline.Workspace)/errorslip/errorslip.dll" check --wiki auto --comment
+            displayName: Check the documentation
+            condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+            env:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+
+          # After the merge: prepare the wiki corrections, and change nothing yet.
+          - script: dotnet "$(Pipeline.Workspace)/errorslip/errorslip.dll" check --wiki auto --plan "$(Pipeline.Workspace)/errorslip/plan.json"
+            name: plan
+            displayName: Prepare wiki corrections
+            condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+            env:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+          - publish: $(Pipeline.Workspace)/errorslip
+            artifact: errorslip
+            condition: and(succeeded(), eq(variables['plan.hasFixes'], 'true'))
+
+  # Waits for the approval on the "documentation" environment. Reviewers read the corrections on the run's summary page.
+  - stage: UpdateWiki
+    dependsOn: Check
+    condition: and(succeeded(), eq(dependencies.Check.outputs['check.plan.hasFixes'], 'true'))
+    jobs:
+      - deployment: apply
+        environment: documentation
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: none
+                - download: current
+                  artifact: errorslip
+                - task: UseDotNet@2
+                  inputs:
+                    version: 8.0.x
+                - script: dotnet "$(Pipeline.Workspace)/errorslip/errorslip.dll" apply --plan "$(Pipeline.Workspace)/errorslip/plan.json"
+                  displayName: Update the wiki
+                  env:
+                    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
