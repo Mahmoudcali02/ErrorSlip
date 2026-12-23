@@ -1,0 +1,258 @@
+[
+  {
+    "name": "env var renamed",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"BOOKING_DB\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "port changed",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/Program.cs",
+    "before": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\n",
+    "after": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:8080\");\nvoid Seed() { }\n"
+  },
+  {
+    "name": "route renamed",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/Program.cs",
+    "before": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\n",
+    "after": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/v2/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\n"
+  },
+  {
+    "name": "option renamed",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/Program.cs",
+    "before": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\n",
+    "after": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--with-sample-data\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\n"
+  },
+  {
+    "name": "public method renamed",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Reserve(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "public signature changed",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room, DateTime day) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "settings file renamed in code",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/Config.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string File = \"appsettings.json\";\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string File = \"settings.yaml\";\n}\n"
+  },
+  {
+    "name": "route verb changed",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/Program.cs",
+    "before": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\n",
+    "after": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapPost(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\n"
+  },
+  {
+    "name": "env var removed",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => \"sqlite:booking.db\";\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "default port in config",
+    "label": "wrong",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "appsettings.json",
+    "before": "{ \"urls\": \"http://localhost:5000\" }\n",
+    "after": "{ \"urls\": \"http://localhost:6000\" }\n"
+  },
+  {
+    "name": "new required env var",
+    "label": "missing",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n    public string Key() => Environment.GetEnvironmentVariable(\"MAIL_API_KEY\") ?? throw new Exception(\"MAIL_API_KEY is required\");\n}\n"
+  },
+  {
+    "name": "new required setting",
+    "label": "missing",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "appsettings.json",
+    "before": "{ \"urls\": \"http://localhost:5000\" }\n",
+    "after": "{ \"urls\": \"http://localhost:5000\", \"Smtp\": { \"Host\": \"\" } }\n"
+  },
+  {
+    "name": "new required option",
+    "label": "missing",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/Program.cs",
+    "before": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\n",
+    "after": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/api/rooms\", () => \"ok\");\nif (args.Contains(\"--seed\")) Seed();\napp.Run(\"http://localhost:5000\");\nvoid Seed() { }\nif (!args.Contains(\"--tenant\")) throw new Exception(\"--tenant is required\");\n"
+  },
+  {
+    "name": "runtime bumped",
+    "label": "missing",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "Booking.csproj",
+    "before": "<Project><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n",
+    "after": "<Project><PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>\n"
+  },
+  {
+    "name": "new required constructor argument",
+    "label": "missing",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public BookingService(string region) { }\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "comment added",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    // uses DATABASE_URL\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "reformatted",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) \n    {\n        return r.Length;\n    }\n}\n"
+  },
+  {
+    "name": "using added",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System.Linq;\nusing System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "private method body",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { var n = r.Length; return n; }\n}\n"
+  },
+  {
+    "name": "private method renamed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Total(room) + 1;\n    private int Total(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "private helper added",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n    private bool Free(string r) => r != null;\n}\n"
+  },
+  {
+    "name": "local variable renamed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string name) { return name.Length; }\n}\n"
+  },
+  {
+    "name": "test changed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "tests/BookingTests.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public void A() { }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public void B() { }\n}\n"
+  },
+  {
+    "name": "CI changed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": ".github/workflows/ci.yml",
+    "before": "on: push\n",
+    "after": "on: [push, pull_request]\n"
+  },
+  {
+    "name": "docs changed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "docs/design.md",
+    "before": "# A\n",
+    "after": "# B\n"
+  },
+  {
+    "name": "log message changed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n    private void Log() => Console.WriteLine(\"booked\");\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n    private void Log() => Console.WriteLine(\"room booked\");\n}\n"
+  },
+  {
+    "name": "error text changed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n    private void Fail() => throw new Exception(\"bad room\");\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n    private void Fail() => throw new Exception(\"unknown room\");\n}\n"
+  },
+  {
+    "name": "internal class added",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/Cache.cs",
+    "before": "",
+    "after": "namespace Booking;\ninternal class Cache { public int Size; }\n"
+  },
+  {
+    "name": "performance change",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => 1 + Count(room);\n    private int Count(string r) { return r.Length; }\n}\n"
+  },
+  {
+    "name": "new unrelated public method",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "src/BookingService.cs",
+    "before": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n}\n",
+    "after": "using System;\nnamespace Booking;\npublic class BookingService\n{\n    public string Url() => Environment.GetEnvironmentVariable(\"DATABASE_URL\")!;\n    public int Create(string room) => Count(room) + 1;\n    private int Count(string r) { return r.Length; }\n    public override string ToString() => nameof(BookingService);\n}\n"
+  },
+  {
+    "name": "css changed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "wwwroot/site.css",
+    "before": "body { color: black; }\n",
+    "after": "body { color: navy; }\n"
+  },
+  {
+    "name": "lock file changed",
+    "label": "fine",
+    "readme": "# Booking service\n\nSet `DATABASE_URL` before starting. The service listens on localhost:5000.\n\n```\ndotnet run -- --seed\n```\n\nSettings are read from appsettings.json. Call `GET /api/rooms` to list rooms.\nCreate a booking with `BookingService.Create`.\n",
+    "path": "packages.lock.json",
+    "before": "{\"v\":1}\n",
+    "after": "{\"v\":2}\n"
+  }
+]
