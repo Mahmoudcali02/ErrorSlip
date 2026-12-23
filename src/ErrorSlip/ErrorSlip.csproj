@@ -13,8 +13,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>errorslip</ToolCommandName>
     <PackageId>ErrorSlip</PackageId>
-    <Version>0.1.0</Version>
-    <Description>Finds the parts of a README that a code change has made wrong or incomplete, with evidence.</Description>
+    <Version>0.2.0</Version>
+    <Description>Finds the documentation pages that a code change has made wrong or incomplete, with evidence.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
@@ -23,9 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.25.0" />
-    <PackageReference Include="Anthropic.Bedrock" Version="1.2.2" />
     <PackageReference Include="Anthropic.Foundry" Version="1.0.2" />
-    <PackageReference Include="AWSSDK.CodeCommit" Version="4.1.100.1" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
   </ItemGroup>

@@ -1,6 +1,6 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
-COPY Directory.Build.props Directory.Build.targets README.md ./
+COPY Directory.Build.props README.md ./
 COPY src/ src/
 RUN dotnet publish src/ErrorSlip -c Release -o /app
 
