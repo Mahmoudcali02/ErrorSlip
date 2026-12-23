@@ -1,6 +1,6 @@
 using ErrorSlip.Ai;
 using ErrorSlip.Core;
-using ErrorSlip.Hosts;
+using ErrorSlip.DevOps;
 
 namespace ErrorSlip.Tests;
 
@@ -44,13 +44,25 @@ internal sealed class FakeAi(string json) : IAiClient
     }
 }
 
-internal sealed class FakeHost : IPullRequestHost
+internal sealed class FakePlatform : IPlatform
 {
     public List<string> Comments { get; } = new();
-    public List<FixPr> Fixes { get; } = new();
-    public OpenFixPr? Open { get; set; }
+    public Dictionary<string, WikiPage> Wiki { get; } = new();
 
-    public Task UpsertCommentAsync(string prId, string markdown, bool createIfMissing, CancellationToken ct) { Comments.Add(markdown); return Task.CompletedTask; }
-    public Task<OpenFixPr?> FindFixPrAsync(string targetBranch, CancellationToken ct) => Task.FromResult(Open);
-    public Task<string> UpsertFixPrAsync(FixPr fix, OpenFixPr? existing, CancellationToken ct) { Fixes.Add(fix); return Task.FromResult("7"); }
+    public Task UpsertCommentAsync(string prId, string markdown, bool createIfMissing, CancellationToken ct)
+    {
+        if (createIfMissing) Comments.Add(markdown);
+        return Task.CompletedTask;
+    }
+
+    public Task<List<DocPage>> LoadWikiAsync(string wiki, string folder, IReadOnlyList<string> exclude, CancellationToken ct) =>
+        Task.FromResult(Wiki.Select(p => new DocPage("wiki:" + p.Key, p.Key.TrimStart('/'), "https://wiki" + p.Key, p.Value.Text, p.Key)).ToList());
+
+    public Task<WikiPage> GetPageAsync(string wiki, string path, CancellationToken ct) => Task.FromResult(Wiki[path]);
+
+    public Task SavePageAsync(string wiki, string path, WikiPage page, string comment, CancellationToken ct)
+    {
+        Wiki[path] = page;
+        return Task.CompletedTask;
+    }
 }
