@@ -108,5 +108,3 @@ Azure comes first, so that one platform works properly before the next is added.
 - SharePoint and Confluence
 
 Each platform implements one small interface, `IPlatform`; the checking itself does not change.
-
-Built with Claude Code.
