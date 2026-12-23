@@ -13,7 +13,11 @@ internal static class Git
             ? output
             : throw new ErrorSlipException($"git {args[0]} failed: {error.Trim()}");
 
-    public static bool TryRun(string repo, out string output, out string error, params string[] args)
+    public static bool TryRun(string repo, out string output, out string error, params string[] args) =>
+        TryRun(repo, null, out output, out error, args);
+
+    /// <summary>The sign-in header goes through the environment, so it never shows in a process list or on disk.</summary>
+    public static bool TryRun(string repo, string? authorization, out string output, out string error, params string[] args)
     {
         var psi = new ProcessStartInfo("git")
         {
@@ -23,6 +27,13 @@ internal static class Git
             UseShellExecute = false,
             StandardOutputEncoding = Encoding.UTF8,
         };
+        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        if (authorization is not null)
+        {
+            psi.Environment["GIT_CONFIG_COUNT"] = "1";
+            psi.Environment["GIT_CONFIG_KEY_0"] = "http.extraheader";
+            psi.Environment["GIT_CONFIG_VALUE_0"] = "Authorization: " + authorization;
+        }
         psi.ArgumentList.Add("-c");
         psi.ArgumentList.Add("core.quotepath=off");
         foreach (var a in args) psi.ArgumentList.Add(a);
@@ -45,5 +56,22 @@ internal static class Git
         return TryRun(repo, out var sha, out _, "rev-parse", "--verify", "--quiet", reference + "^{commit}")
             ? sha.Trim()
             : throw new ErrorSlipException($"commit '{reference}' was not found. In CI, fetch full history (fetch-depth: 0).");
+    }
+}
+
+/// <summary>A temporary folder that is removed afterwards, including Git's read-only files.</summary>
+internal sealed class TempFolder : IDisposable
+{
+    public string Path { get; } = Directory.CreateTempSubdirectory("errorslip-").FullName;
+
+    public void Dispose()
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(Path, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(Path, true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 }
