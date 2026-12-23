@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Anthropic;
-using Anthropic.Bedrock;
 using Anthropic.Foundry;
 using Anthropic.Helpers;
 using Anthropic.Models.Beta.Messages;
@@ -15,32 +14,21 @@ internal interface IAiClient
     Task<AiReply> AnalyseAsync(string system, string user, CancellationToken ct);
 }
 
-internal enum Provider { Anthropic, Bedrock, Foundry }
+internal enum Provider { Anthropic, Foundry }
 
-/// <summary>Claude through the official SDK, on the Anthropic API, Amazon Bedrock or Microsoft Foundry.</summary>
+/// <summary>Claude through the official SDK, on the Anthropic API or Microsoft Foundry.</summary>
 internal sealed class ClaudeClient(IAnthropicClient client, Provider provider, string model) : IAiClient
 {
-    public const string DefaultModel = "claude-opus-5-6";
+    /// <summary>Foundry deployments hosted on Azure do not offer Opus 5.6.</summary>
+    public static string DefaultModel(Provider provider) => provider == Provider.Foundry ? "claude-opus-5-5" : "claude-opus-5-6";
+
     public const int MaxTokens = 16000;
 
-    public static string ModelId(Provider provider, string model) =>
-        provider == Provider.Bedrock && !model.Contains("anthropic.", StringComparison.Ordinal) ? "global.anthropic." + model : model;
-
-    private static string FallbackModel(Provider provider) => ModelId(provider, "claude-opus-4-8");
-
-    public static async Task<ClaudeClient> CreateAsync(Provider provider, string model, Func<string, string?> env)
+    public static ClaudeClient Create(Provider provider, string model, Func<string, string?> env)
     {
-        var id = ModelId(provider, model);
         IAnthropicClient client;
         switch (provider)
         {
-            case Provider.Bedrock:
-                // The normal AWS credential chain: an IAM role in CI, a profile locally.
-                var aws = await AnthropicBedrockCredentialsHelper.FromEnv()
-                          ?? throw new ErrorSlipException("no AWS credentials or region found. Set AWS_REGION and sign in with an IAM role or profile.");
-                client = new AnthropicBedrockClient(aws) { Handlers = [Fallbacks()] };
-                break;
-
             case Provider.Foundry:
                 var resource = env("ANTHROPIC_FOUNDRY_RESOURCE") is { Length: > 0 } r
                     ? r
@@ -56,9 +44,9 @@ internal sealed class ClaudeClient(IAnthropicClient client, Provider provider, s
                 client = new AnthropicClient();
                 break;
         }
-        return new ClaudeClient(client, provider, id);
+        return new ClaudeClient(client, provider, model);
 
-        BetaRefusalFallbackHandler Fallbacks() => new() { Fallbacks = [new(FallbackModel(provider))] };
+        BetaRefusalFallbackHandler Fallbacks() => new() { Fallbacks = [new("claude-opus-4-8")] };
     }
 
     public async Task<AiReply> AnalyseAsync(string system, string user, CancellationToken ct)
@@ -75,7 +63,7 @@ internal sealed class ClaudeClient(IAnthropicClient client, Provider provider, s
                 Format = new BetaJsonOutputFormat { Schema = Schema() },
             },
         };
-        // The other platforms get refusal fallback from the SDK handler set on the client.
+        // Foundry gets refusal fallback from the SDK handler set on the client.
         if (provider == Provider.Anthropic)
             request = request with { Betas = ["server-side-fallback-2026-07-01"], Fallbacks = new Default() };
 
@@ -86,7 +74,7 @@ internal sealed class ClaudeClient(IAnthropicClient client, Provider provider, s
             throw new ErrorSlipException(stop switch
             {
                 "refusal" => "the model declined to analyse this change.",
-                "max_tokens" => "the reply was cut short. Try a smaller pull request.",
+                "max_tokens" => "the reply was cut short. Try a smaller change.",
                 _ => $"the model stopped unexpectedly ({stop}).",
             });
 
@@ -107,13 +95,14 @@ internal sealed class ClaudeClient(IAnthropicClient client, Provider provider, s
             properties = new
             {
                 type = new Dictionary<string, object> { ["type"] = "string", ["enum"] = new[] { "wrong", "missing" } },
-                readmeText = Text("For 'wrong': the exact text copied from the README, unique within it. Empty for 'missing'."),
+                page = Text("Id of the documentation page."),
+                docText = Text("For 'wrong': the exact text copied from the page, unique within it. Empty for 'missing'."),
                 replacement = Text("For 'wrong': the corrected text. For 'missing': the suggested addition."),
-                evidenceFile = Text("Path of the changed file that proves it."),
-                evidenceLine = Text("One added or removed line from that file's diff, copied exactly."),
+                evidenceFile = Text("Path of the code file that proves it."),
+                evidenceLine = Text("One line from that file, copied exactly. In a diff, an added or removed line."),
                 reason = Text("One plain sentence."),
             },
-            required = new[] { "type", "readmeText", "replacement", "evidenceFile", "evidenceLine", "reason" },
+            required = new[] { "type", "page", "docText", "replacement", "evidenceFile", "evidenceLine", "reason" },
             additionalProperties = false,
         };
         return new Dictionary<string, JsonElement>

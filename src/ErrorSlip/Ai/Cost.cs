@@ -1,6 +1,6 @@
 namespace ErrorSlip.Ai;
 
-/// <summary>Estimates in US dollars at Anthropic's published rates. Bedrock is billed by AWS at its own rates.</summary>
+/// <summary>Estimates in US dollars at Anthropic's published rates. Foundry uses the same rates.</summary>
 internal static class Cost
 {
     public static (double Input, double Output) Rates(string model) => model switch

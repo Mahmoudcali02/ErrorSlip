@@ -3,26 +3,28 @@ using ErrorSlip.Ai;
 
 namespace ErrorSlip.Core;
 
-/// <summary>One line per run: what was sent, to where, and what it cost. No file contents.</summary>
+/// <summary>One line per run: what was sent, to where, and what it cost. No contents.</summary>
 internal static class Audit
 {
-    public static void Write(string path, Settings s, Analysis a, string provider, string model, string? error, DateTime utcNow)
+    public static void Write(string path, string command, string commit, string provider, AiSession ai, int findings, int rejected, string? error)
     {
         var entry = new
         {
-            timeUtc = utcNow.ToString("O"),
-            baseRef = s.Base,
-            headRef = s.Head,
+            timeUtc = DateTime.UtcNow.ToString("O"),
+            command,
+            commit,
             provider,
-            model,
-            filesSent = a.FilesSent,
-            charactersSent = a.FilesSent.Count == 0 ? 0 : a.PromptCharacters,
-            redactions = a.Redactions,
-            inputTokens = a.Reply?.InputTokens,
-            outputTokens = a.Reply?.OutputTokens,
-            estimatedUsd = a.Reply is null ? 0 : Math.Round(Cost.Of(model, a.Reply.InputTokens, a.Reply.OutputTokens), 4),
-            findings = a.Findings.Count,
-            rejected = a.Rejected.Count,
+            model = ai.Model,
+            calls = ai.Calls,
+            filesSent = ai.FilesSent.Distinct(),
+            pagesSent = ai.PagesSent,
+            charactersSent = ai.Characters,
+            redactions = ai.Redactions,
+            inputTokens = ai.InputTokens,
+            outputTokens = ai.OutputTokens,
+            estimatedUsd = Math.Round(ai.Spent, 4),
+            findings,
+            rejected,
             error,
         };
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
