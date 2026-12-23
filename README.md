@@ -1,8 +1,14 @@
 # ErrorSlip
 
-ErrorSlip keeps a company's documentation in step with its code. When a code change makes a page wrong or incomplete, it says which page, what to change, and which line of code proves it.
+Company documentation goes out of date because people change the code and forget to update the docs. ErrorSlip spots this for you.
 
-It is built for **Azure DevOps** first: Azure Repos, Azure Pipelines and the Azure DevOps Wiki.
+**Example:** your setup guide says the app runs on port 5000. A developer changes it to 8080. ErrorSlip comments on their pull request:
+
+> **Local setup** is now out of date. It says `localhost:5000`, but this change moves the app to `localhost:8080`.
+
+Once the change is merged, it prepares the correction. Someone on the team approves it, and the page is updated.
+
+It works with **Azure DevOps** and its wiki. GitHub and AWS are [planned](#future-development).
 
 ## Why it exists
 
