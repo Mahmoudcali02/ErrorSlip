@@ -1,69 +1,86 @@
 # ErrorSlip
 
-ErrorSlip finds the parts of a README that a code change has made **wrong** or **incomplete**, and shows the line of the diff that proves it. It never writes to your main branch: it comments on the pull request, or opens a fix pull request for a person to review.
+ErrorSlip keeps a company's documentation in step with its code. When a code change makes a page wrong or incomplete, it says which page, what to change, and which line of code proves it.
+
+It is built for **Azure DevOps** first: Azure Repos, Azure Pipelines and the Azure DevOps Wiki.
+
+## Why it exists
+
+A new developer joins a company, junior or senior, and opens the documentation to get set up. The steps fail, because the code moved on and nobody updated the page. They lose a day, ask around, and stop trusting the docs.
+
+Nobody did anything wrong. Updating the docs is a separate job in a separate place, so it gets forgotten. ErrorSlip makes it part of every code change.
+
+An *errata slip* is the note tucked into a printed book to list its mistakes.
+
+## What it does
+
+| When | Command | Result |
+|---|---|---|
+| A pull request is opened | `check --comment` | One comment listing the wiki pages the change would make wrong, with corrections |
+| The change is merged | `check --plan`, then `apply` | Corrections are prepared, a person approves them, and only then is the wiki edited |
+| On day one, then on a schedule | `scan` | A list of pages that are already out of date |
+
+## How a check works
+
+1. **Read** the code change, the whole wiki, and any Markdown in the repository.
+2. **Filter** without AI. Tests, comments, formatting and private C# code are skipped unless the docs mention what changed. Every skip has a reason.
+3. **Find the pages** without AI. At most 8 pages that mention something changed, or are closest to it, go further. The size of the wiki does not affect the AI cost.
+4. **Ask Claude** about those pages only.
+5. **Verify** in code. A finding is dropped unless its evidence is a real line of the code and the text to correct is on the page exactly once.
+6. **Report**, or prepare a plan for approval.
+
+An edit is refused if someone changed the page after ErrorSlip read it.
 
 ## Status
 
-Early. Please read this before relying on it.
+Early. Nothing below has been used by a real company yet.
 
 | Part | State |
 |---|---|
-| Core, filter, verification, CLI | Covered by automated tests (see the CI results) |
-| GitHub | Request handling tested against a stub. Not yet run on a live pull request |
-| Azure DevOps | Partly tested against a stub. Not yet run live |
-| AWS CodeCommit | Compiles. Not tested |
-| Claude on the Anthropic API, Bedrock, Foundry | Compiles against the official SDKs. Not yet run live |
-| Docker image | Not yet built |
-| Accuracy | Not yet measured with the model |
+| Filter, page selection, verification, scan, plan and apply | Automated tests |
+| Azure DevOps comments and wiki edits | Tested against a stub. **Not yet run on a live organisation** |
+| Reading a live Azure wiki, the example pipeline, the Docker image | **Not yet run** |
+| Claude on the Anthropic API and Microsoft Foundry | Compiles against the official SDKs. **Not yet run live** |
+| Accuracy | **Not yet measured** |
 
-## How it works
+## Try it without Azure
 
-1. **Diff** the change with `git diff`.
-2. **Extract facts** from the README without AI: commands, environment variables, ports, paths, options and routes.
-3. **Filter** without AI. Tests, docs, CI files, comments, formatting and private C# code are skipped unless they touch a README fact. Every skip has a reason.
-4. **Ask Claude** about what is left, with a fixed JSON schema for the answer.
-5. **Verify** in code. A finding is dropped unless its evidence line is really in the diff and, for a fix, its README text appears exactly once.
-6. **Report** as one pull request comment, or one open fix pull request.
+Needs the .NET 8 SDK and Git. `--docs` takes any folder of Markdown, including a wiki you have cloned.
 
-## Try it
+```
+dotnet run --project src/ErrorSlip -- scan --repo ../my-code --docs ../my-wiki
+dotnet run --project src/ErrorSlip -- check --repo ../my-code --docs ../my-wiki --base main~1 --filter-only
+```
 
-Needs the .NET 8 SDK and Git.
+Both are free and send nothing. To use Claude, sign in and drop `--filter-only`, or add `--ai` to `scan`:
 
 ```
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-dotnet run --project src/ErrorSlip -- check --repo <your repo> --base main --head my-branch
 ```
 
-The default mode is `dry-run`, which only prints. Add `--filter-only` to see what would be sent without calling the AI or spending anything. Run with `--help` for every option.
+Run with `--help` for every option.
 
-## Use it in CI
+## Use it in Azure
 
-| Platform | Example |
-|---|---|
-| GitHub Actions | [examples/github-workflow.yml](examples/github-workflow.yml) |
-| Azure Pipelines | [examples/azure-pipelines.yml](examples/azure-pipelines.yml) |
-| AWS CodeBuild | [examples/codecommit-buildspec.yml](examples/codecommit-buildspec.yml) |
+Copy [examples/azure-pipelines.yml](examples/azure-pipelines.yml) into a code repository. The setup steps are at the top of the file.
 
-On GitHub, pull requests from forks get no secrets, so the check warns and passes. `fix-pr` covers those changes after they merge. Pull requests opened with the default `GITHUB_TOKEN` do not start other workflows, so required checks on the fix pull request may need a different token.
+- `--wiki auto` uses the project's wiki. Use `--wiki "Other Project/Its Wiki"` when the docs live in another project; the pipeline then needs access to that project.
+- Wikis published from a code repository are read and commented on, but not edited. Change those with a pull request.
+- From your own machine, give `--org` and `--project`, and sign in with `az login` or set `AZURE_DEVOPS_PAT`.
+- For a wiki that describes several repositories, give `scan` all of them: `--repo ../api,../web`. Otherwise everything in the missing ones looks out of date.
 
-## Choosing where Claude runs
+To keep the AI inside Azure, use Claude on Microsoft Foundry: `--provider foundry` with `ANTHROPIC_FOUNDRY_RESOURCE`. It signs in with Entra ID, or `ANTHROPIC_FOUNDRY_API_KEY`.
 
-| `--provider` | Sign in | Settings |
-|---|---|---|
-| `anthropic` (default) | `ant auth login`, or `ANTHROPIC_API_KEY` | |
-| `bedrock` | IAM role or AWS profile | `AWS_REGION` |
-| `foundry` | Entra ID, or `ANTHROPIC_FOUNDRY_API_KEY` | `ANTHROPIC_FOUNDRY_RESOURCE` |
-
-The default model is `claude-opus-5-6`. It needs 30-day data retention; under zero data retention, or on a Foundry deployment hosted on Azure, use `--model claude-opus-5-5`. If a safety check declines a request, Anthropic's fallback setting retries it on another model, which is switched on.
+The default model is `claude-opus-5-6`, which needs 30-day data retention. On Foundry the default is `claude-opus-5-5`; use that too under zero data retention. If a safety check declines a request, it is retried on another Claude model.
 
 ## Privacy and cost
 
 - `.env` files, keys, certificates and Terraform state are never sent. Add more with `--exclude` or `.errorslip.json`.
-- Likely secrets are replaced with `[REDACTED]` before sending. This is pattern matching and will not catch everything.
-- `.errorslip.json` is read from the base commit, so a pull request cannot loosen it: `{ "exclude": ["internal/**"], "maxCost": 0.5 }`
-- Each run logs which files were sent, the token counts and the estimated cost, but no file contents. In CI, save the log as an artifact or it is lost with the runner.
-- A run that could cost more than `--max-cost` (default $1) is refused. Estimates use Anthropic's rates; Bedrock bills at AWS rates.
-- If the AI call fails, ErrorSlip warns and exits 0, so it never blocks a pull request.
+- Likely secrets are replaced with `[REDACTED]` before sending, in code and in pages. This is pattern matching and will not catch everything.
+- `.errorslip.json` is read from the merged code, so a pull request cannot loosen it: `{ "exclude": ["internal/**"], "maxCost": 0.5 }`
+- Each run logs the files and pages sent, the token counts and the estimated cost, without contents. In a pipeline, publish the log or it is lost with the agent.
+- A run stops before it could pass `--max-cost` (default $1).
+- If the AI call fails, `check` warns and exits 0, so it never blocks a pull request.
 
 ## Measuring it
 
@@ -72,12 +89,30 @@ dotnet run --project src/ErrorSlip -- eval --cases eval --filter-only   # free
 dotnet run --project src/ErrorSlip -- eval --cases eval                 # calls the model
 ```
 
-`eval/synthetic.json` holds 32 small cases written by hand. They check that the pieces behave; they do **not** show how accurate ErrorSlip is on real projects. That needs labelled commits from real repositories, which is the next piece of work.
+`eval/synthetic.json` holds 32 small cases written by hand. They check that the pieces behave. They do **not** show how accurate ErrorSlip is on real documentation.
 
 ## Limits
 
-- Only the root `README.md` (or one file given with `--readme`).
-- Public API detection is for C#. Other languages rely on README facts and configuration files.
-- A change that makes the README wrong without touching anything recognisable can be filtered out.
+- Public API detection is for C#. Other languages rely on what the docs mention and on configuration files.
+- `scan` finds things the docs mention that no longer exist in the code. It cannot find a page that is wrong in some other way, or a subject nobody documented.
+- A change that affects a page without sharing any words with it can be missed.
+- Images and diagrams are not read.
+
+## Future development
+
+Azure comes first, so that one platform works properly before the next is added. Planned, not built:
+
+**GitHub**
+- Comments on GitHub pull requests, and a GitHub Action
+- GitHub Wiki as a documentation source
+
+**AWS**
+- CodeCommit pull requests, and running in CodeBuild
+- Claude on Amazon Bedrock, signed in with IAM roles
+
+**Documentation kept elsewhere**
+- SharePoint and Confluence
+
+Each platform implements one small interface, `IPlatform`; the checking itself does not change.
 
 Built with Claude Code.
